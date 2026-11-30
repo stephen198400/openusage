@@ -23,7 +23,7 @@ struct MyUsageCLI {
             }
             if arguments.runMCP {
                 let reader = UsageReader(userDefaults: defaults)
-                try await MCPServer(version: app.version ?? "dev") { providerID, force in
+                try await MCPServer(version: app.version ?? "dev", selfProviderID: arguments.selfProviderID) { providerID, force in
                     let result = try await reader.read(providerID: providerID, force: force)
                     return (result.data, result.warnings)
                 }.run()
@@ -61,11 +61,12 @@ struct MyUsageCLI {
 
     private static let help = """
     Usage: myusage [provider] [--force]
-           myusage mcp
+           myusage mcp [--self <provider>]
 
     Read limits through MyUsage's shared five-minute cache and exit. Output is always JSON.
 
-    'myusage mcp' runs a read-only MCP server on stdio with one tool, get_limits.
+    'myusage mcp' runs a read-only MCP server on stdio with the get_limits tool.
+    --self <provider> tells the calling agent which provider is its own (adds get_my_limits).
 
     Options:
       --force      Refresh even when the shared cache is still fresh

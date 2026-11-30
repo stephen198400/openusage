@@ -6,14 +6,21 @@ struct CLIArguments: Equatable, Sendable {
     var showHelp = false
     var showVersion = false
     var runMCP = false
+    var selfProviderID: String?
 
     static func parse(_ arguments: [String]) throws -> CLIArguments {
         var parsed = CLIArguments()
-        for argument in arguments {
+        var remaining = arguments.makeIterator()
+        while let argument = remaining.next() {
             switch argument {
             case "--force": parsed.force = true
             case "-h", "--help": parsed.showHelp = true
             case "-v", "--version": parsed.showVersion = true
+            case "--self":
+                guard let value = remaining.next(), !value.hasPrefix("-") else {
+                    throw CLIError.usage("--self needs a provider ID, e.g. --self claude.")
+                }
+                parsed.selfProviderID = value.lowercased()
             case "mcp" where parsed.providerID == nil && !parsed.runMCP: parsed.runMCP = true
             default:
                 if argument.hasPrefix("-") {
@@ -27,6 +34,9 @@ struct CLIArguments: Equatable, Sendable {
         }
         if parsed.runMCP && (parsed.providerID != nil || parsed.force) {
             throw CLIError.usage("'myusage mcp' takes no other arguments.")
+        }
+        if parsed.selfProviderID != nil && !parsed.runMCP {
+            throw CLIError.usage("--self only applies to 'myusage mcp'.")
         }
         return parsed
     }

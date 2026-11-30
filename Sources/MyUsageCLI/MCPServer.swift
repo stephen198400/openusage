@@ -9,6 +9,8 @@ struct MCPServer {
     static let supportedProtocolVersions = ["2025-06-18", "2025-03-26", "2024-11-05"]
 
     let version: String
+    /// The provider whose quota belongs to the agent running this server (e.g. `claude` for Claude Code).
+    var selfProviderID: String?
     let read: Reader
 
     /// Reads JSON-RPC messages from stdin until EOF, writing one response line per request.
@@ -34,20 +36,32 @@ struct MCPServer {
             let requested = params["protocolVersion"] as? String
             let negotiated = requested.flatMap { Self.supportedProtocolVersions.contains($0) ? $0 : nil }
                 ?? Self.supportedProtocolVersions[0]
-            return encode(id: id, result: [
+            var result: [String: Any] = [
                 "protocolVersion": negotiated,
                 "capabilities": ["tools": [:]],
                 "serverInfo": ["name": "myusage", "version": version]
-            ])
+            ]
+            if let selfProviderID {
+                result["instructions"] = "Your own usage quota is the MyUsage provider `\(selfProviderID)`. "
+                    + "Call get_my_limits for your remaining quota and reset times; use get_limits for other providers."
+            }
+            return encode(id: id, result: result)
         case "ping":
             return encode(id: id, result: [:])
         case "tools/list":
-            return encode(id: id, result: ["tools": [Self.getLimitsTool]])
+            let tools = selfProviderID.map { [Self.getLimitsTool, Self.getMyLimitsTool(provider: $0)] } ?? [Self.getLimitsTool]
+            return encode(id: id, result: ["tools": tools])
         case "tools/call":
-            guard params["name"] as? String == "get_limits" else {
+            var arguments = params["arguments"] as? [String: Any] ?? [:]
+            switch params["name"] as? String {
+            case "get_limits":
+                break
+            case "get_my_limits" where selfProviderID != nil:
+                arguments["provider"] = selfProviderID
+            default:
                 return encode(id: id, error: (-32602, "Unknown tool: \(params["name"] ?? "")"))
             }
-            return encode(id: id, result: await callGetLimits(params["arguments"] as? [String: Any] ?? [:]))
+            return encode(id: id, result: await callGetLimits(arguments))
         default:
             return encode(id: id, error: (-32601, "Method not found: \(method)"))
         }
@@ -79,6 +93,23 @@ struct MCPServer {
     private func serialize(_ object: [String: Any]) -> Data {
         // Every value here is built from JSON-compatible types, so serialization cannot fail.
         (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
+    }
+
+    static func getMyLimitsTool(provider: String) -> [String: Any] {
+        [
+            "name": "get_my_limits",
+            "title": "Get My Usage Limits",
+            "description": "Your own remaining quota and reset times (MyUsage provider `\(provider)`), "
+                + "in the same openusage.limits.v1 shape as get_limits. Check it before long or expensive tasks.",
+            "inputSchema": [
+                "type": "object",
+                "properties": [
+                    "force": ["type": "boolean", "description": "Bypass the five-minute cache and refresh now. Default false."]
+                ],
+                "additionalProperties": false
+            ],
+            "annotations": ["readOnlyHint": true, "openWorldHint": true]
+        ]
     }
 
     static let getLimitsTool: [String: Any] = [

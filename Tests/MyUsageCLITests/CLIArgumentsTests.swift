@@ -17,5 +17,8 @@ final class CLIArgumentsTests: XCTestCase {
         XCTAssertTrue(try CLIArguments.parse(["mcp"]).runMCP)
         XCTAssertThrowsError(try CLIArguments.parse(["mcp", "codex"]))
         XCTAssertThrowsError(try CLIArguments.parse(["mcp", "--force"]))
+        XCTAssertEqual(try CLIArguments.parse(["mcp", "--self", "Codex"]).selfProviderID, "codex")
+        XCTAssertThrowsError(try CLIArguments.parse(["mcp", "--self"]))
+        XCTAssertThrowsError(try CLIArguments.parse(["--self", "codex"]))
     }
 }

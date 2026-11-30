@@ -42,10 +42,19 @@ task. Add it to Claude Code with:
 claude mcp add myusage -- myusage mcp
 ```
 
-Other MCP clients use the same command (`myusage`, args `["mcp"]`). It exposes one tool:
+Other MCP clients use the same command (`myusage`, args `["mcp"]`). It exposes:
 
 - **`get_limits`** — optional `provider` (same matching as above) and `force` (bypass the five-minute
   cache). Returns the same `/v1/limits` JSON as the plain command. An unknown provider or a failed
   read comes back as a tool error; partial refresh failures are added as a warnings note.
+- **`get_my_limits`** — only when started with `--self <provider>`. Returns the calling agent's own
+  quota, and the server tells the agent which provider is its own. Register each agent with its own
+  provider so it can tell its quota apart from the others:
+
+```sh
+claude mcp add -s user myusage -- myusage mcp --self claude
+codex mcp add myusage -- myusage mcp --self codex
+droid mcp add myusage "myusage mcp --self droid"
+```
 
 Like the plain command, it doesn't need the menu-bar app running and never returns credentials.

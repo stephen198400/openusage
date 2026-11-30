@@ -71,4 +71,27 @@ final class MCPServerTests: XCTestCase {
         let tool = try await send(server(), #"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"delete_everything"}}"#)
         XCTAssertEqual((tool["error"] as? [String: Any])?["code"] as? Int, -32602)
     }
+
+    func testSelfProviderAddsGetMyLimitsAndInstructions() async throws {
+        var received: String?
+        let srv = MCPServer(version: "test", selfProviderID: "droid") { provider, _ in
+            received = provider
+            return (Data("{}".utf8), [])
+        }
+        let initialize = try await send(srv, #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)
+        let instructions = try XCTUnwrap((initialize["result"] as? [String: Any])?["instructions"] as? String)
+        XCTAssertTrue(instructions.contains("`droid`"))
+
+        let list = try await send(srv, #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
+        let names = ((list["result"] as? [String: Any])?["tools"] as? [[String: Any]])?.compactMap { $0["name"] as? String }
+        XCTAssertEqual(names, ["get_limits", "get_my_limits"])
+
+        _ = try await send(srv, #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_my_limits","arguments":{"provider":"claude"}}}"#)
+        XCTAssertEqual(received, "droid")
+    }
+
+    func testGetMyLimitsIsUnknownWithoutSelfProvider() async throws {
+        let response = try await send(server(), #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_my_limits"}}"#)
+        XCTAssertEqual((response["error"] as? [String: Any])?["code"] as? Int, -32602)
+    }
 }
